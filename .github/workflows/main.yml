@@ -1,4 +1,4 @@
-name: Build APK
+name: Build APK from ZIP
 
 on:
   workflow_dispatch:
@@ -20,11 +20,26 @@ jobs:
           distribution: "temurin"
           cache: "gradle"
 
+      - name: Extract project ZIP
+        run: |
+          ZIP_PATH=$(find . -maxdepth 3 -name "MAFIA_MIM_3X_ANDROID.zip" | head -n 1)
+          if [ -z "$ZIP_PATH" ]; then
+            echo "MAFIA_MIM_3X_ANDROID.zip not found!"
+            exit 1
+          fi
+          echo "Found ZIP at: $ZIP_PATH"
+          mkdir -p extracted_project
+          unzip -q "$ZIP_PATH" -d extracted_project
+
       - name: Build Debug APK
         run: |
-          if [ -f "MAFIA_MIM_3X_ANDROID/gradlew" ]; then
-            cd MAFIA_MIM_3X_ANDROID
+          PROJ_DIR=$(find extracted_project -name "gradlew" -type f -printf '%h\n' | head -n 1)
+          if [ -z "$PROJ_DIR" ]; then
+            echo "gradlew not found inside extracted ZIP!"
+            exit 1
           fi
+          echo "Building in: $PROJ_DIR"
+          cd "$PROJ_DIR"
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
@@ -32,4 +47,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mafia-mim-debug-apk
-          path: "**/app/build/outputs/apk/debug/*.apk"
+          path: "extracted_project/**/app/build/outputs/apk/debug/*.apk"
