@@ -20,6 +20,7 @@ jobs:
             echo "MAFIA_MIM_3X_ANDROID.zip not found!"
             exit 1
           fi
+          echo "Found ZIP at: $ZIP_PATH"
           mkdir -p extracted_project
           unzip -q "$ZIP_PATH" -d extracted_project
 
@@ -36,7 +37,39 @@ jobs:
             echo "gradlew not found inside extracted ZIP!"
             exit 1
           fi
+          echo "Building in: $PROJ_DIR"
           cd "$PROJ_DIR"
+
+          MAIN_JAVA="app/src/main/java/com/mafiamim/game/MainActivity.java"
+          if [ -f "$MAIN_JAVA" ] && grep -q "BuildConfig" "$MAIN_JAVA"; then
+            PKG=$(grep -m1 '^package ' "$MAIN_JAVA" | sed 's/package //;s/;//;s/ //g')
+            if [ -n "$PKG" ] && ! grep -q "import ${PKG}.BuildConfig;" "$MAIN_JAVA"; then
+              MAIN_JAVA="$MAIN_JAVA" PKG="$PKG" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p = Path(os.environ["MAIN_JAVA"])
+          pkg = os.environ["PKG"]
+          txt = p.read_text(encoding="utf-8")
+          target = f"package {pkg};"
+          imp = f"import {pkg}.BuildConfig;"
+          if target in txt and imp not in txt:
+              txt = txt.replace(target, f"{target}\n{imp}", 1)
+              p.write_text(txt, encoding="utf-8")
+          PY
+            fi
+          fi
+
+          if [ -f "app/build.gradle" ] && ! grep -q "buildConfig" "app/build.gradle"; then
+            python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle")
+          txt = p.read_text(encoding="utf-8")
+          if "android {" in txt:
+              txt = txt.replace("android {", "android {\n    buildFeatures {\n        buildConfig = true\n    }", 1)
+              p.write_text(txt, encoding="utf-8")
+          PY
+          fi
+
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
